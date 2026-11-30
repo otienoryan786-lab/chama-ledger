@@ -33,3 +33,27 @@ The text opens with a claim that over 10% of chamas fail because of mismanagemen
 ## Privacy
 
 Everything above runs on the user's own device. When a server arrives, the Kenya Data Protection Act, 2019 applies to the member data it holds: a privacy notice, member consent and, depending on size, registration with the Office of the Data Protection Commissioner. Take legal advice before then.
+
+
+---
+
+# Second strategy text: the human failure modes
+
+This text looks beyond bookkeeping to what actually breaks chamas: unclear exits, leadership changes, loans that sink a group, conflict, fraud and a weak meeting culture. Its claims about FinAccess and savings-group research are the author's, and I did not re-verify them, so treat them as a reading list rather than as cited facts.
+
+| Idea | Status | What was built, or what is needed |
+|---|---|---|
+| **Exit and refund engine** | **Built** | A settlement for a member who leaves, using the group's own choices (share of income or not, welfare returned or kept, pot treatment, exit fee, instalments). Every line is shown, what they owe is settled from savings, a printable agreement is produced, and the ledger stays balanced. A member who owes more than they saved cannot be recorded as leaving until it is collected. |
+| **Succession and handover kit** | **Built, with a limit** | A handover pack, a checklist, a required recent reconciliation, typed acceptance, role transfer and an audit checkpoint. Time-limited read-only access for the former official needs logins and a server, so the checklist covers bank and device access instead. |
+| **Responsible lending** | **Built** | Loan limits, open-loan and term limits, a guarantor register with exposure checks, an affordability read, a repayment calendar with an escalation ladder, risk ratings, restructuring, and recorded overrides. Checking whether a member borrows from other groups is not possible without shared data. |
+| **Governance balance dashboard** | **Built** | Flags when one person holds most of the loans, arrears, expense approvals or open decisions. Voting power is equal in a chama, so it is not measured. |
+| **Decision registry** | **Built** | Decisions with owners, due dates, statuses and links to meetings, loans and expenses. Open ones carry into the next meeting. |
+| **Contribution flexibility** | **Built** | Payment holidays, reduced amounts and make-up plans, agreed by an official, kept out of arrears and fines, and explained to the member. |
+| **Plain-language money school** | **Built (draft)** | Fifteen explainers in English and Kiswahili, attached to the labels that cause questions. The Kiswahili needs review by a fluent speaker. |
+| **Welfare claims register** | **Partly built** | The reserve, claim cap and yearly limit exist. Still to do: claim types, an evidence checklist, a cooling-off period and vote tallies. Claim history visible only to officials needs logins. |
+| **Investment decision room** | **Planned next** | A proposal, risk checklist, required documents, a vote, an ownership register, valuations and reviews. It needs ledger changes so money leaving the group is recorded correctly, so it deserves its own release. |
+| **Independent verification** | **Partly built** | Members can already open their own statement from a link, and the audit checkpoints let anyone confirm the past was not rewritten. A group summary link is the next step. Requesting a statement through the app needs logins. |
+
+## What to avoid for now, which the text also warns about
+
+Automatic investment recommendations, credit scores shared with lenders without consent, holding group money, public member profiles, and features that need every member to have a smartphone. The app records and reconciles. It does not hold money or tell a group what to buy.

@@ -18,15 +18,15 @@ function buildSummary() {
   const loans = state.loans.map((l) => {
     const st = loanStats(l);
     if (!st.balance) return null;
-    const expected = Math.min(l.months, Math.max(0, ymDiff(l.issued.slice(0, 7), month))) * st.installment;
-    return { name: memberName(l.memberId), balance: st.balance, behindBy: Math.max(0, Math.round(expected - st.repaid)) };
+    return { name: memberName(l.memberId), balance: st.balance, behindBy: behindByLoan(l) };
   }).filter(Boolean);
   const pending = state.expenses.filter((e) => e.status === "pending");
   const heldM = state.meetings.filter((m) => m.status === "held").sort((a, b) => b.date.localeCompare(a.date)), last = heldM[0], ls = last ? Engine.meetingStats(state, last) : null;
   const openA = Engine.openActions(state, today());
   const lowAttendance = state.members.filter((m) => { const r = Engine.attendanceRate(state, m.id, 3); return r.held >= 2 && r.rate < 0.5; }).map((m) => m.name);
+  const balItems = Rules.balance(state, { loanBalance: (l) => loanStats(l).balance, arrears }), highRisk = state.loans.filter((l) => loanStats(l).balance > 0 && Rules.loanRisk(state, l, lendingDeps()).level === "High").length;
   const rcs = [...state.reconciliations].sort((a, b) => b.date.localeCompare(a.date)), lastRc = rcs[0];
-  return { welfare: { balance: welfareBalance(), reserve: state.policy.welfare.reserve_min }, reconcile: { hasRecords: state.payments.length > 0, last: lastRc ? { days: dayDiff(lastRc.date, today()), diff: lastRc.diff } : null }, meeting: last ? { date: last.date, attended: ls.attended, total: ls.total, quorumMet: ls.quorumMet } : null, actions: { open: openA.length, overdue: openA.filter((a) => a.overdue).length }, lowAttendance, daysSinceMeeting: last ? dayDiff(last.date, today()) : null, memberCount: members.length, monthLabel: month, members, loans, loansOut: b.loans_receivable, savings: b.savings, cash: b.cash, booksBalanced: c.balanced, cashNegative: c.cashNegative, pending: { count: pending.length, amount: pending.reduce((s, e) => s + e.amount, 0) } };
+  return { balanceFlags: balItems.filter((i) => i.flag).map((i) => i.text), highRiskLoans: highRisk, welfare: { balance: welfareBalance(), reserve: state.policy.welfare.reserve_min }, reconcile: { hasRecords: state.payments.length > 0, last: lastRc ? { days: dayDiff(lastRc.date, today()), diff: lastRc.diff } : null }, meeting: last ? { date: last.date, attended: ls.attended, total: ls.total, quorumMet: ls.quorumMet } : null, actions: { open: openA.length, overdue: openA.filter((a) => a.overdue).length }, lowAttendance, daysSinceMeeting: last ? dayDiff(last.date, today()) : null, memberCount: members.length, monthLabel: month, members, loans, loansOut: b.loans_receivable, savings: b.savings, cash: b.cash, booksBalanced: c.balanced, cashNegative: c.cashNegative, pending: { count: pending.length, amount: pending.reduce((s, e) => s + e.amount, 0) } };
 }
 
 function renderHealth() {
@@ -104,7 +104,9 @@ function explainDues(id) {
   const c = [`${kes(pl)} a month for ${n} month${n === 1 ? "" : "s"} since ${s.start || "the start"} comes to ${kes(pl * n)}.`];
   if (m.opening) c.push(`Brought forward from earlier records: ${kes(m.opening)}.`);
   c.push(`Paid so far: ${kes(paidBy(id))}.`);
-  if (s.start && !m.opening) for (let ym = s.start; ym <= thisMonth(); ym = addMonths(ym, 1)) { const p = paidBy(id, ym); if (p < pl) c.push(`${ym}: paid ${kes(p)} of ${kes(pl)}.`); }
+  if (s.start && !m.opening) for (let ym = s.start; ym <= thisMonth(); ym = addMonths(ym, 1)) { const p = paidBy(id, ym), need = pledgeIn(id, ym); if (p < need) c.push(`${ym}: paid ${kes(p)} of ${kes(need)}.`); }
+  const flexes = state.flex.filter((f) => f.memberId === id); flexes.forEach((f) => c.push("Agreed: " + flexText(f) + "."));
+  if (flexes.length) c.push(`With these agreements, the amount due since the start is ${kes(dueTo(id))}.`);
   c.push(arrears(id) ? `So ${kes(arrears(id))} is still to pay.` : "Fully paid up.");
   out.push({ title: "Contributions", amount: arrears(id), lines: c });
   // Fines: late contributions and attendance at meetings
@@ -158,7 +160,8 @@ function trustBlock(id) {
   const copy = el("button", "Copy link", "ghost"); copy.onclick = () => copyText(statementLink(id), copy);
   bar.append(open, copy);
   if (m && m.phone) { const wa = el("a", "Send on WhatsApp", "btnlink"); wa.href = `https://wa.me/${m.phone}?text=${encodeURIComponent(statementText(id))}`; wa.target = "_blank"; wa.rel = "noopener"; bar.append(wa); }
-  wrap.append(why, bar);
+  const leave = el("button", "Leave the chama...", "ghost"); leave.type = "button"; leave.onclick = () => openExit(id); bar.append(leave);
+  wrap.append(why, flexBlock(id), bar);
   return wrap;
 }
 

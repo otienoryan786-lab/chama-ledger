@@ -83,7 +83,8 @@ function meetingDetail(m) {
   const ag = el("div", undefined, "panel");
   ag.append(el("h2", "Agenda and minutes"), el("p", "List what will be discussed. During the meeting, note what was said and what was decided.", "hint"));
   const arising = Engine.openActions(state, today()).filter((a) => a.meetingId !== m.id);
-  if (arising.length) {
+  const carry = state.decisions.filter((x) => x.status === "approved" && x.meetingId !== m.id);
+  if (arising.length || carry.length) {
     const box = el("div", undefined, "arising"); box.append(el("strong", "Matters arising from earlier meetings"));
     const ul = el("ul", undefined, "list");
     arising.forEach((a) => {
@@ -91,6 +92,11 @@ function meetingDetail(m) {
       left.append(el("br"), el("small", `${a.meetingTitle}, ${a.meetingDate}${a.due ? ", due " + a.due : ""}${a.overdue ? ", overdue" : ""}`, a.overdue ? "unpaid" : "hint"));
       const done = el("button", "Mark done", "ghost"); done.onclick = () => { const src = findMtg(a.meetingId).actions.find((x) => x.id === a.id); src.done = true; save(); renderMeetings(); };
       li.append(left, done); ul.append(li);
+    });
+    carry.forEach((x) => {
+      const li = el("li"), left = el("span", x.text + (x.ownerId ? ` (${memberName(x.ownerId)})` : ""));
+      left.append(el("br"), el("small", `Decision${x.due ? ", due " + x.due : ""}${x.due && x.due < today() ? ", overdue" : ""}`, x.due && x.due < today() ? "unpaid" : "hint"));
+      const done = el("button", "Mark completed", "ghost"); done.onclick = () => setDecisionStatus(x, "completed"); li.append(left, done); ul.append(li);
     });
     box.append(ul); ag.append(box);
   }
@@ -104,6 +110,7 @@ function meetingDetail(m) {
     down.onclick = () => { if (i < m.agenda.length - 1) { [m.agenda[i + 1], m.agenda[i]] = [m.agenda[i], m.agenda[i + 1]]; save(); renderMeetings(); } };
     rm.onclick = () => { m.agenda.splice(i, 1); save(); renderMeetings(); };
     top.append(up, down, rm);
+    if (it.decision && it.decision.trim() && !it.decisionId) { const rd = el("button", "Record as decision", "ghost"); rd.type = "button"; rd.onclick = () => { it.decisionId = uid(); recordDecision({ text: it.decision.trim(), status: "approved", meetingId: m.id }); save(); render(); toast("Added to the decision registry."); }; top.append(rd); }
     const notes = el("textarea"); notes.rows = 2; notes.placeholder = "What was discussed"; notes.value = it.notes || ""; notes.oninput = () => { it.notes = notes.value; save(); };
     const dec = textInput(it.decision, (v) => { it.decision = v; }); dec.placeholder = "Decision or resolution";
     card.append(top, notes, dec); ag.append(card);

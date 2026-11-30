@@ -32,6 +32,9 @@ const ICONS = {
   shield: '<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   scale: '<path d="M12 4v16M7 20h10"/><path d="M4 8h16"/><path d="M4 8l-2.5 6a2.5 2.5 0 0 0 5 0z"/><path d="M20 8l-2.5 6a2.5 2.5 0 0 0 5 0z"/>',
   file: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
+  decision: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/>',
+  key: '<circle cx="8" cy="15" r="3.5"/><path d="M10.5 12.5L20 3M16 7l3 3M14 9l2 2"/>',
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
 };
 function spriteMarkup() {
@@ -64,8 +67,8 @@ function renderCircle() {
   const month = $("viewMonth").value || thisMonth(), n = state.members.length, box = $("ring");
   if (!n) { $("circleHint").textContent = ""; box.replaceChildren(el("p", "Add your members and they will appear here, as a circle.", "empty")); return; }
   const rec = recipientFor(month), cx = 180, cy = 180, R = 128, r = n <= 6 ? 22 : n <= 10 ? 18 : n <= 16 ? 14 : 10;
-  const status = (m) => { const pl = pledgeOf(m.id), paid = paidBy(m.id, month); return pl === 0 || paid >= pl ? "paid" : paid > 0 ? "part" : "none"; };
-  const counts = { paid: 0, part: 0, none: 0 }; state.members.forEach((m) => counts[status(m)]++);
+  const status = (m) => { const base = pledgeOf(m.id), pl = pledgeIn(m.id, month), paid = paidBy(m.id, month); return base > 0 && pl === 0 ? "hol" : pl === 0 || paid >= pl ? "paid" : paid > 0 ? "part" : "none"; };
+  const counts = { paid: 0, part: 0, none: 0, hol: 0 }; state.members.forEach((m) => counts[status(m)]++);
   $("circleHint").textContent = `${counts.paid} of ${n} paid for ${month}${counts.part ? `, ${counts.part} part paid` : ""}. Select a person to open their record.`;
   const s = svg("svg", { viewBox: "0 0 360 360", role: "group", "aria-label": `Circle of ${n} members` });
   s.append(svg("circle", { cx, cy, r: R, fill: "none", stroke: "var(--line)", "stroke-width": 1.5, "stroke-dasharray": "2 7" }));
@@ -75,10 +78,10 @@ function renderCircle() {
   s.append(core);
   state.members.forEach((m, i) => {
     const a = -Math.PI / 2 + (2 * Math.PI * i) / n, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a), st = status(m);
-    const g = svg("g", { class: `cdot ${st}${m.id === rec ? " recipient" : ""}`, tabindex: 0, role: "button", "aria-label": `${m.name}: ${st === "paid" ? "paid" : st === "part" ? "part paid" : "not paid yet"}${m.id === rec ? ", takes the pot" : ""}` });
+    const g = svg("g", { class: `cdot ${st}${m.id === rec ? " recipient" : ""}`, tabindex: 0, role: "button", "aria-label": `${m.name}: ${st === "hol" ? "on a payment holiday" : st === "paid" ? "paid" : st === "part" ? "part paid" : "not paid yet"}${m.id === rec ? ", takes the pot" : ""}` });
     g.style.setProperty("--i", i);
     if (m.id === rec) g.append(svg("circle", { class: "halo", cx: x, cy: y, r: r + 7 }));
-    g.append(svg("title", {}, `${m.name}: ${st === "paid" ? "paid" : st === "part" ? "part paid" : "not paid yet"}`), svg("circle", { cx: x, cy: y, r }), svg("text", { x, y: y + 4, "text-anchor": "middle" }, initials(m.name)));
+    g.append(svg("title", {}, `${m.name}: ${st === "hol" ? "on a payment holiday" : st === "paid" ? "paid" : st === "part" ? "part paid" : "not paid yet"}`), svg("circle", { cx: x, cy: y, r }), svg("text", { x, y: y + 4, "text-anchor": "middle" }, initials(m.name)));
     g.onclick = () => openMember(m.id);
     g.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openMember(m.id); } };
     s.append(g);
@@ -103,7 +106,7 @@ function decorateStats() {
       card.append(sp);
     }
     if (label.startsWith("Collected")) {
-      const target = state.members.reduce((t, m) => t + pledgeOf(m.id), 0), m = el("div", undefined, "meter"), i = el("i");
+      const target = state.members.reduce((t, m) => t + pledgeIn(m.id, month), 0), m = el("div", undefined, "meter"), i = el("i");
       i.style.width = Math.round(Math.min(1, target ? collected(month) / target : 0) * 100) + "%"; m.append(i); card.append(m);
     }
   });

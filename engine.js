@@ -35,6 +35,12 @@
       signatories_required: 2,
       approval_threshold: 0, // expenses up to this amount post straight away (0 = no limit)
     },
+    lending: {
+      max_multiple_of_savings: 0, // a member's loans in total may not exceed this many times their savings (0 = no limit)
+      max_active_loans_per_member: 0, // loans a member may have open at once (0 = no limit)
+      guarantors_required: 0, // guarantors every loan needs (0 = none)
+      max_term_months: 0, // longest repayment period (0 = no limit)
+    },
     welfare: {
       reserve_min: 0, // the fund should never fall below this (0 = no reserve)
       claim_cap: 0, // the most one claim can be (0 = no cap)
@@ -66,7 +72,7 @@
       problems.push(`"${key}" must be a JSON object.`);
       return null;
     };
-    const ye = section("year_end_shareout"), mg = section("merry_go_round"), ex = section("expense_governance"), mt = section("meetings"), wf = section("welfare");
+    const ye = section("year_end_shareout"), mg = section("merry_go_round"), ex = section("expense_governance"), mt = section("meetings"), wf = section("welfare"), ld = section("lending");
     if (ye) {
       if ("model" in ye) { if (MODELS.includes(ye.model)) p.year_end_shareout.model = ye.model; else problems.push(`Unknown share-out model "${ye.model}". Use ${MODELS.join(", ")}.`); }
       ["include_fines", "include_loan_interest", "include_welfare_surplus", "deduct_unpaid_loans", "return_savings"].forEach((k) => bool(ye, k, p.year_end_shareout));
@@ -80,6 +86,10 @@
       if ("approval_policy" in ex) { if (APPROVALS.includes(ex.approval_policy)) p.expense_governance.approval_policy = ex.approval_policy; else problems.push(`Unknown approval_policy "${ex.approval_policy}". Use ${APPROVALS.join(", ")}.`); }
       if ("signatories_required" in ex) { if (Number.isInteger(ex.signatories_required) && ex.signatories_required >= 1 && ex.signatories_required <= 10) p.expense_governance.signatories_required = ex.signatories_required; else problems.push('"signatories_required" must be a whole number from 1 to 10.'); }
       if ("approval_threshold" in ex) { if (isMoney(ex.approval_threshold)) p.expense_governance.approval_threshold = ex.approval_threshold; else problems.push('"approval_threshold" must be a number, 0 or more.'); }
+    }
+    if (ld) {
+      if ("max_multiple_of_savings" in ld) { if (isMoney(ld.max_multiple_of_savings)) p.lending.max_multiple_of_savings = ld.max_multiple_of_savings; else problems.push('"max_multiple_of_savings" must be a number, 0 or more.'); }
+      ["max_active_loans_per_member", "guarantors_required", "max_term_months"].forEach((k) => { if (k in ld) { if (Number.isInteger(ld[k]) && ld[k] >= 0) p.lending[k] = ld[k]; else problems.push(`"${k}" must be a whole number, 0 or more.`); } });
     }
     if (wf) {
       ["reserve_min", "claim_cap"].forEach((k) => { if (k in wf) { if (isMoney(wf[k])) p.welfare[k] = wf[k]; else problems.push(`"${k}" must be a number, 0 or more.`); } });
@@ -115,6 +125,7 @@
     welfare: { label: "Welfare fund", normal: "cr" },
     loan_interest: { label: "Loan interest earned", normal: "cr" },
     mgr: { label: "Merry-go-round pot", normal: "cr" },
+    distributions: { label: "Income paid out to members", normal: "dr" },
   };
   const kindOf = (p) => p.kind || "contribution";
   const dateOf = (p) => p.paidOn || p.date;
@@ -132,7 +143,7 @@
   function journal(s) {
     const J = [];
     const sep = s.policy.merry_go_round.is_separate_fund;
-    const name = (id) => (s.members.find((m) => m.id === id) || { name: "(removed)" }).name;
+    const name = (id) => (s.members.concat(s.formerMembers || []).find((m) => m.id === id) || { name: "(removed)" }).name;
     const add = (date, month, memo, memberId, kind, lines) => J.push({ date, month, memo, memberId: memberId || "", kind, lines: lines.map(([acct, dr, cr]) => ({ acct, dr, cr })) });
     s.members.forEach((m) => {
       if (m.opening) add((s.settings.start || "1970-01") + "-01", "", "Balance brought forward", m.id, "opening", [["cash", m.opening, 0], ["savings", 0, m.opening]]);
@@ -145,6 +156,7 @@
     });
     s.payouts.forEach((p) => {
       if (p.kind === "welfare") add(p.date, "", `Welfare payout: ${p.reason || ""}`.trim(), p.memberId, "welfare_payout", [["welfare", p.amount, 0], ["cash", 0, p.amount]]);
+      if (p.kind === "exit") add(p.date, "", `Refund to ${name(p.memberId)}, who left the chama`, p.memberId, "exit_payout", [["savings", p.savings || 0, 0], ["distributions", p.dividend || 0, 0], ["cash", 0, (p.savings || 0) + (p.dividend || 0)]].filter((l) => l[1] || l[2]));
       if (p.kind === "round") add(p.date, p.month, `Merry-go-round payout for ${p.month}`, p.memberId, "round", [[sep ? "mgr" : "mgr_advances", p.amount, 0], ["cash", 0, p.amount]]);
     });
     s.loans.forEach((l) => {
@@ -231,9 +243,10 @@
       fines: pol.include_fines ? yb.fines : 0,
       welfare: pol.include_welfare_surplus ? Math.max(0, balances(J, (e) => e.date <= d2).welfare) : 0,
       expenses: yb.expenses,
+      distributions: yb.distributions, // income already paid out to members who left
       extra: Number(opts.extra) || 0,
     };
-    const raw = parts.interest + parts.fines + parts.welfare - parts.expenses + parts.extra;
+    const raw = parts.interest + parts.fines + parts.welfare - parts.expenses - parts.distributions + parts.extra;
     const pool = Math.max(0, Math.round(raw));
     rows.forEach((r) => { r.basis = model === "equal" ? 1 : model === "time_weighted" ? r.weighted : Math.max(0, r.savings); });
     const bs = rows.reduce((t, r) => t + r.basis, 0);
@@ -374,7 +387,7 @@
   // ---------- 3f. Financial statements ----------
   // Money in and out over a period, grouped in words, and the position at a date. Both come straight from the ledger.
   const RECEIPT = { savings: "Contributions", fines: "Fines", welfare: "Welfare contributions", mgr: "Merry-go-round pot contributions", loans_receivable: "Loan principal repaid", loan_interest: "Loan interest received" };
-  const PAYMENT = { loans_receivable: "Loans given out", expenses: "Expenses", welfare: "Welfare payouts", mgr: "Merry-go-round pots paid out", mgr_advances: "Merry-go-round pots paid out" };
+  const PAYMENT = { loans_receivable: "Loans given out", expenses: "Expenses", welfare: "Welfare payouts", mgr: "Merry-go-round pots paid out", mgr_advances: "Merry-go-round pots paid out", savings: "Refunds to members who left", distributions: "Refunds to members who left" };
   function cashStatement(s, from, to) {
     const J = journal(s), a = `${from}-01`, b = `${to}-31`, receipts = {}, payments = {};
     J.filter((e) => e.date >= a && e.date <= b).forEach((e) => {
@@ -390,7 +403,7 @@
   function position(s, date) {
     const b = balances(journal(s), (e) => e.date <= date);
     const assets = { "Cash in the chama account": b.cash, "Loans owed to the chama": b.loans_receivable, "Merry-go-round advances to members": b.mgr_advances };
-    const funds = { "Member savings": b.savings, "Merry-go-round pot": b.mgr, "Welfare fund": b.welfare, "Fines collected": b.fines, "Loan interest earned": b.loan_interest, "Less expenses paid": -b.expenses };
+    const funds = { "Member savings": b.savings, "Merry-go-round pot": b.mgr, "Welfare fund": b.welfare, "Fines collected": b.fines, "Loan interest earned": b.loan_interest, "Less expenses paid": -b.expenses, "Less income paid out to members who left": -b.distributions };
     const sum = (o) => Object.values(o).reduce((t, v) => t + v, 0);
     return { date, assets, funds, totalAssets: sum(assets), totalFunds: sum(funds), balanced: Math.abs(sum(assets) - sum(funds)) < 1 };
   }

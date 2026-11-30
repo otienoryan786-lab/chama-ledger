@@ -119,3 +119,7 @@ footer .footlinks a{margin:0 .15rem}
 .compare.four td:last-child{font-weight:500}
 .compare.four{min-width:780px}
 .compare.four thead th:nth-child(2){background:#4a6178}
+
+.brand .tag{font:italic 400 .8rem 'IBM Plex Sans',system-ui,sans-serif;color:#9fb2c2;margin-left:.6rem;padding-left:.6rem;border-left:1px solid #2c4560;white-space:nowrap}
+.footline{font:italic 600 1.05rem 'Bricolage Grotesque',system-ui,sans-serif;color:#fff;margin:.2rem 0 .8rem}
+@media (max-width:860px){.brand .tag{display:none}}

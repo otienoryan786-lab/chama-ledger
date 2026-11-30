@@ -6,7 +6,7 @@ const MODE_KEY = "chamaLedger.mode";
 let policyProblems = [];
 const blank = () => ({
   settings: { name: "", amount: 0, start: "", dueDay: 5, graceDays: 0, fineType: "none", fineValue: 0, welfareAmount: 0 },
-  members: [], payments: [], loans: [], payouts: [], rotation: [], expenses: [], meetings: [], charges: [], reconciliations: [], constitution: null, policy: Engine.defaultPolicy(),
+  members: [], payments: [], loans: [], payouts: [], rotation: [], expenses: [], meetings: [], charges: [], reconciliations: [], constitution: null, formerMembers: [], exits: [], flex: [], decisions: [], handovers: [], policy: Engine.defaultPolicy(),
 });
 // The welcome page links here with ?mode=mine or ?mode=demo. Otherwise we reuse the last mode.
 const qs = new URLSearchParams(location.search);
@@ -31,7 +31,7 @@ const $ = (id) => document.getElementById(id);
 const kes = (n) => "KES " + Number(n).toLocaleString("en-KE");
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const memberName = (id) => (state.members.find((m) => m.id === id) || { name: "(removed)" }).name;
+const memberName = (id) => (state.members.concat(state.formerMembers || []).find((m) => m.id === id) || { name: "(removed)" }).name;
 const addMonths = (ym, n) => {
   const [y, m] = ym.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
@@ -57,8 +57,11 @@ const paidBy = (id, month) => {
   const base = sumKind(id, "contribution", month);
   return month ? base : base + ((m && m.opening) || 0);
 };
-const arrears = (id) => Math.max(0, monthsDue() * pledgeOf(id) - paidBy(id));
-const hasPaid = (id, month) => pledgeOf(id) > 0 && paidBy(id, month) >= pledgeOf(id);
+// What a member must pay in a month, after any agreed payment holiday, reduced amount or make-up plan (rules.js)
+const pledgeIn = (id, ym) => Rules.pledgeIn(state, id, ym, pledgeOf(id));
+const dueTo = (id) => { const st = state.settings.start; if (!st) return 0; let t = 0; for (let ym = st; ym <= thisMonth(); ym = addMonths(ym, 1)) t += pledgeIn(id, ym); return t; };
+const arrears = (id) => Math.max(0, dueTo(id) - paidBy(id));
+const hasPaid = (id, month) => { if (!(pledgeOf(id) > 0)) return false; const need = pledgeIn(id, month); return need === 0 ? true : paidBy(id, month) >= need; };
 const collected = (month) => state.payments.filter((p) => kindOf(p) === "contribution" && p.month === month).reduce((s, p) => s + p.amount, 0);
 
 const addDays = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
@@ -68,9 +71,10 @@ const dueDate = (ym) => `${ym}-${String(Math.min(28, state.settings.dueDay || 5)
 // Late fines, worked out month by month from the date each contribution was completed.
 // One entry per late month, so a fine can be explained as well as totalled.
 function fineBreakdown(id) {
-  const s = state.settings, pledge = pledgeOf(id), out = [];
-  if (!s.start || !pledge || s.fineType === "none" || !s.fineValue) return out;
+  const s = state.settings, base = pledgeOf(id), out = [];
+  if (!s.start || !base || s.fineType === "none" || !s.fineValue) return out;
   for (let ym = s.start; ym <= thisMonth(); ym = addMonths(ym, 1)) {
+    const pledge = pledgeIn(id, ym); if (!pledge) continue; // a payment holiday carries no fine
     const limit = addDays(dueDate(ym), s.graceDays || 0);
     const pays = state.payments.filter((p) => p.memberId === id && kindOf(p) === "contribution" && p.month === ym)
       .sort((x, y) => (x.paidOn || x.date).localeCompare(y.paidOn || y.date));
@@ -126,7 +130,7 @@ const emptyRow = (cols, text) => {
 };
 
 // ---------- Navigation ----------
-const titles = { overview: "Overview", members: "Members", payments: "Payments", settings: "Settings", import: "Import records", loans: "Loans", funds: "Funds", yearend: "Year-end share-out", calc: "Calculators", expenses: "Expenses", ledger: "Ledger", meetings: "Meetings", reconcile: "Reconcile", audit: "Audit trail", documents: "Documents" };
+const titles = { overview: "Overview", members: "Members", payments: "Payments", settings: "Settings", import: "Import records", loans: "Loans", funds: "Funds", yearend: "Year-end share-out", calc: "Calculators", expenses: "Expenses", ledger: "Ledger", meetings: "Meetings", reconcile: "Reconcile", audit: "Audit trail", documents: "Documents", decisions: "Decisions", handover: "Handover", learn: "Money school" };
 function showView() {
   const v = titles[location.hash.slice(1)] ? location.hash.slice(1) : "overview";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "view-" + v));
@@ -135,6 +139,8 @@ function showView() {
   syncTabs(v); renderSubtitle();
   if (v === "audit") renderAudit();
   if (v === "documents") renderDocuments();
+  if (v === "handover") renderHandover();
+  if (v === "learn") renderLearn();
 }
 $("nav").onclick = (e) => { const b = e.target.closest("button[data-view]"); if (b) location.hash = b.dataset.view; };
 window.onhashchange = showView;
@@ -145,7 +151,7 @@ function renderOverview(month) {
   const paidCount = state.members.filter((m) => hasPaid(m.id, month)).length;
   const pot = state.payments.filter((p) => kindOf(p) === "contribution").reduce((s, p) => s + p.amount, 0) + state.members.reduce((s, m) => s + (m.opening || 0), 0);
   const totalArrears = state.members.reduce((s, m) => s + arrears(m.id), 0);
-  const target = state.members.reduce((s, m) => s + pledgeOf(m.id), 0);
+  const target = state.members.reduce((s, m) => s + pledgeIn(m.id, month), 0);
 
   $("stats").replaceChildren(
     ...statCards(month, n, paidCount, pot, totalArrears).map(([big, small]) => {
@@ -291,6 +297,7 @@ function fillSettings() {
   $("setApproval").value = pol.expense_governance.approval_policy; $("setSigs").value = pol.expense_governance.signatories_required; $("setThreshold").value = pol.expense_governance.approval_threshold || "";
   $("setAbsentFine").value = pol.meetings.absent_fine || ""; $("setLateFine").value = pol.meetings.late_fine || "";
   $("setApology").value = pol.meetings.apology_excused ? "excused" : "fined"; $("setQuorum").value = pol.meetings.quorum_percent;
+  $("setMaxMultiple").value = pol.lending.max_multiple_of_savings || ""; $("setMaxLoans").value = pol.lending.max_active_loans_per_member || ""; $("setGuarantors").value = pol.lending.guarantors_required || ""; $("setMaxTerm").value = pol.lending.max_term_months || "";
   $("setReserve").value = pol.welfare.reserve_min || ""; $("setClaimCap").value = pol.welfare.claim_cap || ""; $("setMaxClaims").value = pol.welfare.max_claims_per_year || "";
   if (policyProblems.length) policyMessage(`Some saved policy values were not valid and were replaced with defaults: ${policyProblems.join(" ")}`, false);
 }
@@ -308,6 +315,10 @@ function render() {
   renderBuckets();
   renderMeetings();
   renderReconcile();
+  renderLending();
+  renderDecisions();
+  renderExits();
+  if (location.hash === "#handover") renderHandover();
   renderHealth();
   renderLedger();
   renderCircle();
@@ -338,6 +349,7 @@ $("savePolicy").onclick = () => {
     merry_go_round: { is_separate_fund: $("setMgrMode").value === "independent", amount_per_member: Number($("setMgrAmount").value) || 0 },
     expense_governance: { approval_policy: $("setApproval").value, signatories_required: Number($("setSigs").value) || 2, approval_threshold: Number($("setThreshold").value) || 0 },
     meetings: { absent_fine: Number($("setAbsentFine").value) || 0, late_fine: Number($("setLateFine").value) || 0, apology_excused: $("setApology").value === "excused", quorum_percent: Number($("setQuorum").value) || 50 },
+    lending: { max_multiple_of_savings: Number($("setMaxMultiple").value) || 0, max_active_loans_per_member: Math.floor(Number($("setMaxLoans").value)) || 0, guarantors_required: Math.floor(Number($("setGuarantors").value)) || 0, max_term_months: Math.floor(Number($("setMaxTerm").value)) || 0 },
     welfare: { reserve_min: Number($("setReserve").value) || 0, claim_cap: Number($("setClaimCap").value) || 0, max_claims_per_year: Number($("setMaxClaims").value) || 0 },
   }, state.policy);
   if (r.problems.length) return policyMessage(r.problems.join(" "), false); // nothing is saved until the policy is valid
@@ -451,6 +463,13 @@ function buildDemo() {
   const sections = Constitution.buildConstitution(constitutionContext()).map((x) => ({ ...x, text: DEMO_PHRASES.reduce((t, [from, to]) => t.split(from).join(to), x.text).replace(/\[([^\]]+)\]/g, (m, t) => DEMO_FILL[t] || t) }));
   const adopted = { version: 1, on: addMonths(start, 1) + "-15", hash: Audit.sha256(Constitution.fullText(sections)), approvedBy: M.slice(0, 7).map((x) => x.id), note: "Adopted at the first meeting" };
   state.constitution = { sections, version: 1, adopted, history: [adopted] };
+  // Lending rules, guarantors, a payment holiday and a few decisions
+  state.policy.lending = { max_multiple_of_savings: 3, max_active_loans_per_member: 2, guarantors_required: 1, max_term_months: 12 };
+  state.loans.forEach((l, i) => { l.guarantors = [{ memberId: M[(i * 3 + 2) % M.length].id, consented: true, on: l.issued }]; });
+  state.flex = [{ id: uid(), memberId: M[4].id, type: "holiday", from: addMonths(thisMonth(), -1), to: addMonths(thisMonth(), 1), amount: 0, approvedBy: [M[0].id], note: "Lost casual work", on: today() }];
+  const mt0 = state.meetings.find((x) => x.status === "held");
+  const dec = (text, status, owner, due, extra) => ({ id: uid(), text, status, ownerId: owner ? owner.id : "", due: due || "", meetingId: mt0 ? mt0.id : "", link: "", createdOn: addMonths(start, 2) + "-20", decidedOn: status === "proposed" ? "" : addMonths(start, 2) + "-20", completedOn: status === "completed" ? addMonths(start, 3) + "-05" : "", ...extra });
+  state.decisions = [dec("Members who are behind pay before the next meeting", "completed", M[5], addMonths(start, 3) + "-05"), dec("Get a quote for the AGM venue", "approved", M[1], addMonths(thisMonth(), -1) + "-30"), dec("Meet the advocate about the loan agreements", "approved", M[0], addMonths(thisMonth(), 1) + "-15"), dec("Start every meeting on time", "approved", M[0], ""), dec("Raise the monthly contribution to KES 2,500", "rejected", null, ""), dec("Look at opening a money market fund account", "deferred", M[5], addMonths(thisMonth(), 2) + "-01")];
   save();
 }
 
@@ -640,15 +659,11 @@ function renderLoans() {
     const box = el("div", undefined, "row"); box.append(amt, go);
     const del = el("button", "Delete", "del");
     del.onclick = () => { if (confirm("Delete this loan and its repayments?")) { state.loans = state.loans.filter((x) => x.id !== l.id); save(); render(); } };
-    tr.append(cell(memberName(l.memberId)), cell(kes(l.principal)), cell(`${l.rate}% a month, ${l.type === "flat" ? "flat" : "reducing"}, ${l.months} months`), cell(kes(st.installment)), cell(kes(st.repaid)), cell(el("strong", st.balance ? kes(st.balance) : "Cleared")), cell(box), cell(del));
+    tr.append(cell(memberName(l.memberId)), cell(kes(l.principal)), cell(loanTerms(l)), cell(kes(st.installment)), cell(kes(st.repaid)), cell(el("strong", st.balance ? kes(st.balance) : "Cleared")), cell(box), cell(loanRiskBadge(l)), cell(loanActions(l, del)));
     return tr;
-  }) : [emptyRow(8, "No loans yet.")]));
+  }) : [emptyRow(9, "No loans yet.")]));
 }
-$("loanForm").onsubmit = (e) => {
-  e.preventDefault();
-  state.loans.push({ id: uid(), memberId: $("lMember").value, principal: Number($("lAmount").value), rate: Number($("lRate").value), months: Number($("lMonths").value), type: $("lType").value, issued: $("lDate").value, repayments: [] });
-  e.target.reset(); $("lDate").value = today(); save(); render();
-};
+$("loanForm").onsubmit = submitLoan;
 
 // ---------- Funds: merry-go-round and welfare ----------
 function rotationOrder() {
@@ -763,7 +778,12 @@ initDesign();
 initAudit();
 initReconcile();
 initDocuments();
+initLending();
+initDecisions();
+initHandover();
+initLearn();
 initUI();
+attachInfo();
 initMeetings();
 initLedger();
 initProjection();

@@ -1,7 +1,7 @@
 {
   "name": "Chama Ledger",
   "short_name": "Chama Ledger",
-  "description": "Contributions, fines, loans, welfare, expenses and year-end share-out for your chama. Works offline.",
+  "description": "Every shilling, in the open. Contributions, fines, loans, welfare, meetings and the year-end share-out for your chama. Works offline.",
   "start_url": "app.html?mode=mine",
   "scope": "./",
   "display": "standalone",

@@ -4,6 +4,8 @@
 
 <h1 align="center">Chama Ledger</h1>
 
+<p align="center"><em>Every shilling, in the open.</em></p>
+
 <p align="center">
   One shared, trustworthy record for Kenyan chamas: contributions, fines, loans, welfare and the merry-go-round.
 </p>
@@ -49,6 +51,15 @@ Chama Ledger replaces the notebook with one record that anyone in the group can 
 - **Late fines** with rules set per chama: due day, grace days, and a flat amount, an amount per day late, or a percent of the contribution.
 - **Welfare fund** with monthly collection, a balance and payouts with reasons.
 - **Loans with interest**, either flat or reducing balance, with instalments, repayments and the balance still owed.
+
+**The moments that break chamas**
+- **A member leaves:** a settlement that shows every line (savings, any pot already received, loans, fines, welfare, an optional share of income and an optional exit fee), a refund paid in instalments, and a printable agreement. What they owe is settled from their savings, and the books stay balanced.
+- **Handing over to a new official:** a pack of what the group owns, owes and expects, a checklist, a required recent check of the books, and an acceptance the incoming official types in. The handover is recorded in the audit trail with a checkpoint.
+- **Lending that does not sink the group:** limits as a multiple of savings, open loans per member, longest term and guarantors, all set by the group. Guarantors are checked against what they can afford, each loan gets a plain-words affordability read, and going beyond a rule needs a recorded reason.
+- **Repayment calendar and escalation:** what is due and late, with a ladder from a friendly reminder to telling the guarantors. Loans already out are rated Low, Medium or High risk, and a loan can be restructured (spread over more months, or paused) with the agreement recorded.
+- **Flexible contributions:** an agreed payment holiday, a reduced amount or a make-up plan. The months are not counted as arrears and carry no fine, and the member's explanation shows why.
+- **Decision registry:** every decision with an owner, a due date, a status and the meeting or loan it came from. Approved decisions carry into the next meeting, and the app says plainly when one person holds most of the loans, arrears, approvals or open work.
+- **Money school:** short explainers in English and Kiswahili, attached to the labels that cause questions. The Kiswahili is a first draft for a fluent speaker to check.
 
 **Safeguards**
 - **Audit trail:** every change is logged with the time and who made it, in a chain where each entry carries a fingerprint of the one before. A change, removal or reordering breaks the chain, a deleted payment stays in the trail, and changes made outside the app are found when it opens.
@@ -141,7 +152,7 @@ node tests/engine.test.js
 # or: npm test
 ```
 
-The same tests run automatically on GitHub whenever code is pushed. `tests/site.test.js` checks that every script, stylesheet, image, icon and offline-cache entry the pages point to actually exists, so a file that was forgotten during an upload shows up as a failed check instead of a blank page.
+The browser smoke test (`python3 tests/smoke.py`) opens the real app and exercises the main features end to end. The same unit tests run automatically on GitHub whenever code is pushed. `tests/site.test.js` checks that every script, stylesheet, image, icon and offline-cache entry the pages point to actually exists, so a file that was forgotten during an upload shows up as a failed check instead of a blank page.
 
 ## How data is stored
 
@@ -191,10 +202,17 @@ chama-ledger/
 │   ├── insights.test.js  Node tests for the health score and insights
 │   ├── audit.test.js     Node tests for the audit chain, checkpoints and tampering
 │   ├── record.test.js    Node tests for the track record and the constitution builder
+│   ├── rules.test.js     Node tests for exits, handover, lending, flexibility and decisions
+│   ├── smoke.py          Browser smoke test (needs Python and Playwright)
 │   └── site.test.js      Checks that every file the pages need exists
 ├── package.json  Lets `npm test` run the tests
 ├── .github/workflows/test.yml  Runs the tests on every push
 ├── meetings.js  The Meetings page: agenda, register, minutes, action items, notice and printing
+├── rules.js     Exit settlements, handover, lending rules, flexible contributions, decisions (pure, tested)
+├── lifecycle.js   Payment holidays, a member leaving, handover
+├── lending.js     Lending guardrails, guarantors, repayment calendar, restructuring
+├── decisions.js   Decision registry and the balance of power
+├── learn.js       Money school (English and Kiswahili)
 ├── audit.js     Tamper-evident audit chain and checkpoints (pure, tested)
 ├── record.js    Track record score (pure, tested)
 ├── constitution.js  Builds a constitution draft from the group's rules (pure, tested)
@@ -248,7 +266,10 @@ Plain HTML, CSS and JavaScript, with no frameworks or libraries. The charts are 
 - [x] Tamper-evident audit trail with checkpoints, WhatsApp receipts and reconciliation
 - [x] Welfare reserve and claim controls
 - [x] Constitution builder, registration pack, financial statements and track record
-- [ ] Investments tracker with a due-diligence checklist
+- [x] Member exit and refund, handover, responsible lending, flexible contributions, decision registry, Money school
+- [ ] Investments decision room with a due-diligence checklist
+- [ ] Welfare claims register (claim types, evidence, cooling-off, vote tallies)
+- [ ] A group summary link members can open without asking the treasurer
 - [ ] Kiswahili
 - [ ] Fine cap setting
 - [ ] Loan limits and guarantors
