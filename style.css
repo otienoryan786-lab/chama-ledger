@@ -161,7 +161,8 @@ dialog.pal .hint{margin:0;padding:.5rem 1rem;border-top:1px solid var(--line);fo
 .fill{height:100%;background:var(--ok);border-radius:5px;transition:width .9s cubic-bezier(.2,.8,.2,1)}
 .healthgrid h3{margin:0 0 .5rem;font-size:1.05rem}
 .insights{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
-.insights li{display:flex;justify-content:space-between;align-items:center;gap:.8rem;padding:.6rem .8rem;border-radius:5px;background:var(--hover);border-left:5px solid var(--line)}
+.insights li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.8rem;padding:.6rem .8rem;border-radius:5px;background:var(--hover);border-left:5px solid var(--line)}
+.insights li>span{min-width:0;overflow-wrap:anywhere}
 .insights li.bad{border-left-color:var(--bad)}.insights li.warn{border-left-color:var(--accent)}.insights li.good{border-left-color:var(--ok)}.insights li.info{border-left-color:var(--navy)}
 
 /* explain and statements */
